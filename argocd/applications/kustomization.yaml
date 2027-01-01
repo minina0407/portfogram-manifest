@@ -6,7 +6,6 @@ resources:
   - portfogram-shared.yaml
   - portfogram-api.yaml
   - portfogram-auth.yaml
-  - portfogram-chat.yaml
+  - portfogram-batch.yaml
   - redis.yaml
-  - rabbitmq.yaml
   - load-testing.yaml

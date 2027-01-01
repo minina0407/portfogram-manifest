@@ -9,7 +9,7 @@ spec:
   destination:
     namespace: observability
     server: https://kubernetes.default.svc
-  project: default
+  project: platform-infra
   source:
     path: apps/monitoring/overlays/dev
     repoURL: https://github.com/minina0407/portfogram-manifest.git

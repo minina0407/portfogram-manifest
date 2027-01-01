@@ -1,0 +1,21 @@
+# path : apps/monitoring/overlays/prod/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      environment: prod
+    includeSelectors: false
+
+resources:
+  - ../../base
+  - ../../base/prometheus
+  - ../../base/grafana
+  - ../../base/loki
+  - ../../base/tempo
+  - ../../base/thanos
+  - ../../base/otel
+  - pdb.yaml
+
+patches:
+  - path: ha-patch.yaml

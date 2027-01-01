@@ -9,7 +9,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "1"
 spec:
-  project: default
+  project: platform-infra
   source:
     repoURL: https://abdelrhmanhamouda.github.io/locust-k8s-operator/
     chart: locust-k8s-operator

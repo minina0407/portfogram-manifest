@@ -1,0 +1,33 @@
+# LocustTest 0.4.0은 priorityClassName을 노출하지 않는다. Pod 생성 전 Job 템플릿에 적용한다.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: locust-job-priority
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["batch"]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: ["jobs"]
+  matchConditions:
+    - name: locust-image
+      expression: "object.spec.template.spec.containers.exists(c, c.image.startsWith('locustio/locust:'))"
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: >-
+          [JSONPatch{op: "add", path: "/spec/template/spec/priorityClassName", value: "workload-batch-low"}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: locust-job-priority
+spec:
+  policyName: locust-job-priority
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: load-testing

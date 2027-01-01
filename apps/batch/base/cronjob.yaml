@@ -1,0 +1,102 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: portfogram-batch
+  namespace: portfogram
+  labels:
+    app.kubernetes.io/name: portfogram-batch
+    app.kubernetes.io/instance: portfogram-batch
+spec:
+  schedule: "0 2 * * *"
+  timeZone: "Asia/Seoul"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 300
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      backoffLimit: 2
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: portfogram-batch
+            app.kubernetes.io/instance: portfogram-batch
+        spec:
+          priorityClassName: workload-batch-low
+          automountServiceAccountToken: false
+          restartPolicy: OnFailure
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: portfogram-batch
+              image: minimeisme/portfogram-batch:09592b0dfbe2fa7b6ae85859ff09d645436ecaa0
+              imagePullPolicy: IfNotPresent
+              args:
+                - "--spring.batch.job.name=portfolioStatsSummaryJob"
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  cpu: 500m
+                  memory: 512Mi
+              env:
+                - name: SPRING_DATA_REDIS_HOST
+                  value: "redis.redis.svc.cluster.local"
+                - name: SPRING_DATA_REDIS_PORT
+                  value: "6379"
+                - name: SPRING_DATASOURCE_URL
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: SPRING_DATASOURCE_URL
+                - name: SPRING_DATASOURCE_USERNAME
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: SPRING_DATASOURCE_USERNAME
+                - name: SPRING_DATASOURCE_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: SPRING_DATASOURCE_PASSWORD
+                - name: SPRING_DATA_REDIS_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: SPRING_DATA_REDIS_PASSWORD
+                - name: JWT_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: JWT_SECRET
+                - name: JWT_REFRESH_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      name: portfogram-app-secrets
+                      key: JWT_REFRESH_SECRET
+                - name: OTEL_EXPORTER_OTLP_ENDPOINT
+                  value: "http://otel-collector-collector.observability.svc.cluster.local:4317"
+                - name: OTEL_EXPORTER_OTLP_PROTOCOL
+                  value: "grpc"
+                - name: OTEL_SERVICE_NAME
+                  value: "portfogram-batch"
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: tmp
+              emptyDir:
+                sizeLimit: 256Mi

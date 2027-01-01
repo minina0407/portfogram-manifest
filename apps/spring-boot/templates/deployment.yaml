@@ -11,7 +11,7 @@ metadata:
   labels:
     {{- include "app.labels" . | nindent 4 }}
 spec:
-  revisionHistoryLimit: 2
+  revisionHistoryLimit: 3
   replicas: {{ .Values.replicaCount | default 2 }}
   strategy:
     {{- if eq .Values.strategy.type "rollingUpdate" }}
@@ -25,6 +25,16 @@ spec:
       previewService: {{ include "app.name" . }}-preview
       autoPromotionEnabled: {{ .Values.rollout.blueGreen.autoPromotionEnabled | default false }}
       scaleDownDelaySeconds: {{ .Values.rollout.blueGreen.scaleDownDelaySeconds | default 30 }}
+      {{- if and .Values.rollout.blueGreen.analysis .Values.rollout.blueGreen.analysis.enabled }}
+      prePromotionAnalysis:
+        templates:
+          - templateName: {{ include "app.name" . }}-pre-promotion
+        args:
+          - name: service-name
+            value: {{ include "app.name" . }}
+          - name: namespace
+            value: {{ .Release.Namespace }}
+      {{- end }}
     {{- else if eq .Values.strategy.type "canary" }}
     canary:
       steps:
@@ -44,14 +54,31 @@ spec:
         prometheus.io/path: {{ .Values.metrics.path | quote }}
         prometheus.io/port: {{ .Values.container.managementPort | quote }}
     spec:
+      priorityClassName: {{ .Values.priorityClassName | default "workload-high" | quote }}
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds | default 30 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if and .Values.topologySpread .Values.topologySpread.enabled }}
+      topologySpreadConstraints:
+        - maxSkew: {{ .Values.topologySpread.maxSkew | default 1 }}
+          topologyKey: {{ .Values.topologySpread.topologyKey | default "kubernetes.io/hostname" }}
+          whenUnsatisfiable: {{ .Values.topologySpread.whenUnsatisfiable | default "ScheduleAnyway" }}
+          {{- if eq .Values.strategy.type "rollingUpdate" }}
+          matchLabelKeys: ["pod-template-hash"]
+          {{- else }}
+          matchLabelKeys: ["rollouts-pod-template-hash"]
+          {{- end }}
+          labelSelector:
+            matchLabels:
+              {{- include "app.selectorLabels" . | nindent 14 }}
+      {{- end }}
       containers:
         - name: {{ include "app.name" . }}
           securityContext:
             {{- toYaml .Values.securityContext | nindent 12 }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          imagePullPolicy: {{ .Values.image.pullPolicy | default "IfNotPresent" }}
           ports:
             - name: http
               containerPort: {{ .Values.container.httpPort }}
@@ -59,31 +86,39 @@ spec:
             - name: management
               containerPort: {{ .Values.container.managementPort }}
               protocol: TCP
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sh", "-c", "sleep 5"]
           resources:
+            {{- if .Values.resources }}
+            {{- toYaml .Values.resources | nindent 12 }}
+            {{- else }}
             requests:
               cpu: "200m"
               memory: "256Mi"
             limits:
               cpu: "500m"
               memory: "512Mi"
+            {{- end }}
           readinessProbe:
             httpGet:
               path: {{ .Values.probes.readiness.path }}
               port: management
-            initialDelaySeconds: 20
+            initialDelaySeconds: 0
             periodSeconds: 10
             failureThreshold: 3
           livenessProbe:
             httpGet:
               path: {{ .Values.probes.liveness.path }}
               port: management
-            initialDelaySeconds: 60
+            initialDelaySeconds: 0
             periodSeconds: 10
           startupProbe:
             httpGet:
               path: /actuator/health/liveness
               port: management
-            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds | default 30 }}
+            initialDelaySeconds: {{ .Values.probes.startup.initialDelaySeconds | default 10 }}
             periodSeconds: {{ .Values.probes.startup.periodSeconds | default 10 }}
             failureThreshold: {{ .Values.probes.startup.failureThreshold | default 30 }}
             timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds | default 5 }}
@@ -92,8 +127,11 @@ spec:
               value: "redis.redis.svc.cluster.local"
             - name: SPRING_DATA_REDIS_PORT
               value: "6379"
-            - name: SPRING_DATA_REDIS_PASSWORD
-              value: "redis"
+            - name: SPRING_DATASOURCE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: SPRING_DATASOURCE_URL
             - name: SPRING_DATASOURCE_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -104,6 +142,21 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.secret.name }}
                   key: SPRING_DATASOURCE_PASSWORD
+            - name: SPRING_DATA_REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: SPRING_DATA_REDIS_PASSWORD
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: JWT_SECRET
+            - name: JWT_REFRESH_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secret.name }}
+                  key: JWT_REFRESH_SECRET
             - name: SERVER_PORT
               value: {{ .Values.container.httpPort | quote }}
             - name: MANAGEMENT_SERVER_PORT
@@ -112,6 +165,12 @@ spec:
               value: "http://otel-collector-collector.observability.svc.cluster.local:4317"
             - name: OTEL_EXPORTER_OTLP_PROTOCOL
               value: "grpc"
+            - name: OTEL_TRACES_SAMPLER
+              value: {{ .Values.otel.tracesSampler | default "parentbased_always_on" | quote }}
+            - name: OTEL_METRICS_EXPORTER
+              value: "otlp"
+            - name: OTEL_LOGS_EXPORTER
+              value: "otlp"
             - name: OTEL_SERVICE_NAME
               value: {{ include "app.name" . }}
             - name: KUBE_POD_NAME
@@ -119,22 +178,15 @@ spec:
                 fieldRef:
                   fieldPath: metadata.name
             - name: OTEL_RESOURCE_ATTRIBUTES
-              value: "pod=$(KUBE_POD_NAME),namespace={{ .Release.Namespace }},service.name={{ include "app.name" . }}"
-            - name: OTEL_METRICS_EXPORTER
-              value: "otlp"
-            - name: OTEL_TRACES_SAMPLER
-              value: "parentbased_always_on"
-            - name: OTEL_TRACES_EXPORTER
-              value: "otlp"
-            - name: OTEL_LOGS_EXPORTER
-              value: "otlp"
-            - name: OTEL_EXPORTER_OTLP_INSECURE
-              value: "true"
+              value: "pod=$(KUBE_POD_NAME),namespace={{ .Release.Namespace }}"
             {{- range $name, $value := .Values.env }}
             - name: {{ $name }}
               value: {{ $value | quote }}
             {{- end }}
-      dnsConfig:
-        options:
-          - name: ndots
-            value: "5"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ .Values.tmpSizeLimit | default "256Mi" | quote }}

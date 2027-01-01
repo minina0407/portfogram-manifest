@@ -3,7 +3,7 @@ kind: Application
 metadata:
   annotations:
     argocd.argoproj.io/tracking-id: portfogram:argoproj.io/Application:argocd/redis
-    # portfogram-api/auth/chat 등 서비스 Application보다 먼저 떠 있어야 함
+    # API, 인증 서비스와 배치가 사용하는 Redis를 먼저 배포한다.
     argocd.argoproj.io/sync-wave: "-1"
   name: redis
   namespace: argocd
@@ -11,7 +11,7 @@ spec:
   destination:
     namespace: redis
     server: https://kubernetes.default.svc
-  project: default
+  project: platform-infra
   source:
     path: apps/redis/overlays/dev
     repoURL: https://github.com/minina0407/portfogram-manifest.git

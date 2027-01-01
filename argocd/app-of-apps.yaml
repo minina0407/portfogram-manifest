@@ -1,11 +1,12 @@
-# path: argocd/app-of-apps.yaml
+# 최초 부트스트랩 순서
+# kubectl apply -k argocd/projects && kubectl apply -f argocd/app-of-apps.yaml
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:
   name: bootstrap
   namespace: argocd
 spec:
-  project: default
+  project: platform-infra
   source:
     repoURL: https://github.com/minina0407/portfogram-manifest.git
     targetRevision: HEAD
@@ -27,7 +28,7 @@ metadata:
     # bootstrap(sync-wave: "0") 이후에 실행되도록 설정
     argocd.argoproj.io/sync-wave: "2"
 spec:
-  project: default
+  project: platform-infra
   source:
     repoURL: https://github.com/minina0407/portfogram-manifest.git
     targetRevision: HEAD

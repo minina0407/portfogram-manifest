@@ -10,10 +10,6 @@ loki:
     otlp:
       endpoint: tempo.observability.svc.cluster.local:4317
       insecure: true
-  derived_fields:
-    - name: traceID
-      matcher: 'traceID=(\w+)'
-      source: message
   storage:
     type: filesystem
   storageConfig:
