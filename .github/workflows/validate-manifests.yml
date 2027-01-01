@@ -18,9 +18,19 @@ jobs:
 
       - name: Set up Helm
         uses: azure/setup-helm@v4
+        with:
+          version: v4.3.2
 
       - name: Set up kubectl
         uses: azure/setup-kubectl@v4
+        with:
+          # 이 버전에 포함된 Kustomize 5.8.1은 Helm 4를 지원합니다.
+          version: v1.37.3
+
+      - name: Show rendering tool versions
+        run: |
+          helm version --short
+          kubectl version --client
 
       - name: Lint and render Helm chart
         run: |
