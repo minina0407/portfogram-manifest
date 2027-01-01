@@ -15,6 +15,7 @@ resources:
   - ../../base/tempo
   - ../../base/thanos
   - ../../base/otel
+  - rollouts-analysis.yaml
   - pdb.yaml
 
 patches:

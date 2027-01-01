@@ -22,9 +22,18 @@ Spring과 배치는 쓰기 가능한 `/tmp`의 `emptyDir.sizeLimit`을 기본 25
 
 `portfogram`은 송수신을 기본 차단한다. 서비스별 정책으로 필요한 경로를 열고 배치는 CoreDNS(UDP/TCP 53), Redis(6379), OTLP(4317), 사설망 MySQL(3306)로만 송신한다.
 
-기존 모니터링 정책은 앱과 Redis에 관리 포트까지 열면서 내부 수집을 차단했다. 이제 `kubernetes.io/metadata.name`으로 출발지를 확인한다. `observability` 내부 통신을 허용하고 외부에서는 앱의 Collector 접근(4317·4318)과 ingress-nginx의 Grafana 접근(3000)만 허용한다. 노드 로그 수집기가 hostPath를 사용한다면 [PSA baseline](https://kubernetes.io/docs/concepts/security/pod-security-standards/)과 충돌하므로 별도 검토가 필요하다.
+`observability` 내부 통신을 허용하고 외부에서는 앱의 Collector 접근(4317·4318), ingress-nginx의 Grafana 접근(3000), 아래 사전 분석 경로를 허용한다. 노드 로그 수집기가 hostPath를 사용한다면 [PSA baseline](https://kubernetes.io/docs/concepts/security/pod-security-standards/)과 충돌하므로 별도 검토가 필요하다.
 
-**배포 전 확인**  현재 세 규칙은 `argo-rollouts`에서 Prometheus·Thanos Query(9090)로 보내는 사전 분석 요청도 차단한다. HTTP-01 인증서 발급용 임시 Pod도 `portfogram`의 승인 정책과 기본 차단을 적용받는다. 운영 전 분석과 인증서 갱신 경로를 별도로 확인한다.
+사전 분석은 `argo-rollouts` 네임스페이스에서 해당 Helm 릴리스의 `rollouts-controller` Pod만 요청할 수 있다. 네임스페이스와 Pod 조건을 같은 `from` 항목에 두어 두 조건을 모두 검사한다. 각 환경의 정책은 Service가 전달하는 **Pod 포트**에 적용한다.
+
+| 환경 | AnalysisTemplate의 Service | 허용 대상 |
+| --- | --- | --- |
+| dev | `prometheus.observability:9090` | `app=prometheus` TCP 9090 |
+| prod | `thanos-query.observability:9090` | `app=thanos-query` TCP 10902 |
+
+`bash scripts/check-rollouts-analysis.sh`는 Helm과 Kustomize로 컨트롤러 라벨, 분석 주소, Service와 Pod 포트, 정책을 대조한다. 실제 클러스터에서는 NetworkPolicy를 지원하는 CNI가 필요하다. 이 규칙은 TCP 연결을 제어하며 HTTP 경로를 구분하지 않는다.
+
+HTTP-01 인증서 발급용 임시 Pod도 `portfogram`의 승인 정책과 기본 차단을 적용받으므로 운영 전 인증서 갱신 경로를 별도로 확인한다.
 
 ## EKS와 스토리지
 

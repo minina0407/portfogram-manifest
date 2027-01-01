@@ -58,6 +58,9 @@ jobs:
             kubectl kustomize --enable-helm "$dir" > /dev/null
           done
 
+      - name: Check Rollouts analysis network policies
+        run: bash scripts/check-rollouts-analysis.sh
+
       - name: Check secrets and platform policies
         shell: bash
         run: |
