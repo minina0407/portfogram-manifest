@@ -1,9 +1,7 @@
-# path: argocd/kustomization.yaml
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
+# 하위 Application은 두 루트 Application이 각자 관리한다.
 resources:
-  - applications/monitoring.yaml
-  - applications/spring-boot.yaml
+  - argocd/projects
   - argocd/app-of-apps.yaml
-  - applications/redis.yaml

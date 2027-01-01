@@ -1,73 +1,30 @@
-# PortfoGram Manifest Repository
+# portfogram-manifest
 
-PortfoGram의 Manifest Repository입니다.
+PortfoGram의 API, 인증, 통계 배치 세 서비스와 공용 인프라를 관리하는 Argo CD 매니페스트 저장소입니다.
 
-## 프로젝트 소개
+## 주요 구조
 
-PortfoGram은 개발자들이 포트폴리오를 공유하고, 다른 개발자들과 소통하며 인맥을 넓힐 수 있는 플랫폼입니다. 이 레포지토리는 PortfoGram의 Kubernetes Manifest를 관리합니다.
+- `argocd/bootstrap/`: External Secrets Operator, Argo Rollouts, Image Updater, OTel Operator, Ingress, cert-manager
+- `argocd/applications/`: App-of-Apps 기반 서비스·인프라 Application (`sync-wave`로 순서 제어)
+- `apps/portfogram-shared/`: `Namespace`, `ClusterSecretStore`(AWS Secrets Manager + IRSA), `ExternalSecret`, `ResourceQuota`, `LimitRange`
+- `apps/spring-boot/`: 공용 Helm 차트 (`Deployment`/`Rollout`, `AnalysisTemplate`, `PodDisruptionBudget`, `HorizontalPodAutoscaler`, `NetworkPolicy`)
+  - `values-portfogram-api-dev.yaml`: **Argo Rollouts Blue-Green + Prometheus `AnalysisTemplate`**
+  - `values-portfogram-auth-dev.yaml`: **RollingUpdate (`maxUnavailable: 0`) + Graceful Shutdown**
+  - `values-prod.yaml`: 운영 환경 Blue-Green + HA(`PDB`, `HPA`, AZ 분산)
+- `apps/batch/`: `portfogram-batch` Kubernetes `CronJob` (`concurrencyPolicy: Forbid`, `activeDeadlineSeconds`)
+- `apps/monitoring/`: Prometheus · Thanos · Alertmanager · Loki · Tempo · Grafana · OTel Collector (`overlays/dev` vs `overlays/prod` HA/PDB 분리)
+- `apps/redis/`에서 Redis 이미지 버전, 비루트 실행, 상태 검사, 리소스 한도와 `ExternalSecret`을 관리합니다.
+- `infrastructure/secrets-local.example.yaml`: 로컬 kind/minikube 테스트용 플레이스홀더 템플릿
 
-## 주요 기능
+## 보안 원칙
 
-- Kubernetes 환경에서의 PortfoGram 배포
-- PortfoGram 서비스에 필요한 모든 Kubernetes 리소스 정의
-- Kubernetes 클러스터 구축 및 배포 자동화
-- CI/CD 파이프라인 개선 및 GitOps 기반 배포 자동화
-- Application Repository와 Manifest Repository를 분리
-- 빌드 및 배포 결과를 GitHub Actions 이용하여 Manifest Repository에 반영
-- ArgoCD가 Manifest Repository의 변경사항을 감지하고 Kubernetes 클러스터에 자동 반영
-  
-## 레포지토리 구조 및 설명
+- 저장소에 평문 `kind: Secret` 및 Slack Webhook URL을 두지 않습니다. 모든 비밀값은 **External Secrets Operator(AWS Secrets Manager + IRSA)**로 동기화합니다.
+- `validate-manifests.yml` CI가 `helm lint`/`template`, `kubectl kustomize`, 평문 `Secret`/Webhook 커밋 차단을 매 PR마다 검증합니다.
+- 세 서비스 모두 비루트 실행과 읽기 전용 루트 파일시스템을 사용하고 서비스 계정 토큰 자동 마운트를 끕니다. `NetworkPolicy`로 필요한 통신만 허용합니다. API와 인증 서비스는 종료 전 `preStop`에서 5초간 대기합니다.
 
+## 로컬 검증
+
+```bash
+helm lint apps/spring-boot -f apps/spring-boot/values-portfogram-api-dev.yaml
+kubectl kustomize --enable-helm apps/monitoring/overlays/prod > /dev/null
 ```
-.
-├── README.md
-├── apps
-│   ├── monitoring
-│   │   ├── base
-│   │   │   ├── grafana
-│   │   │   ├── loki
-│   │   │   ├── prometheus
-│   │   │   ├── promtail
-│   │   │   ├── tempo
-|   |   |   ├── otel
-│   │   │   └── thanos
-│   │   └── overlays
-│   │       └── dev
-│   ├── redis
-│   │   ├── base
-│   │   └── overlays
-│   │       └── dev
-│   └── spring-boot
-│       ├── Chart.yaml
-│       ├── templates
-│       ├── values-dev.yaml
-│       └── values-prod.yaml
-├── argocd
-│   ├── app-of-apps.yaml
-│   └── applications
-│       ├── monitoring.yaml
-│       ├── redis.yaml
-│       └── spring-boot.yaml
-└── kustomization.yaml
-```
-
-- `apps/`: 각 애플리케이션의 Kubernetes 매니페스트 파일들을 포함합니다.
-  - `monitoring/`: 모니터링 스택 (Grafana, Loki, Prometheus, Promtail, Tempo, Thanos,Otel)의 매니페스트
-  - `redis/`: Redis 서비스의 매니페스트
-  - `spring-boot/`: Spring Boot 애플리케이션의 Helm 차트
-- `argocd/`: ArgoCD 관련 설정 파일들
-  - `app-of-apps.yaml`: 전체 애플리케이션을 관리하는 ArgoCD Application
-  - `applications/`: 각 개별 애플리케이션의 ArgoCD Application 정의
-- `kustomization.yaml`: 루트 레벨의 Kustomize 설정 파일
-
-## CI/CD 파이프라인
-![img.png](img.png)
-1. 개발자가 Application Repository에 코드를 push합니다.
-2. GitHub Actions가 트리거되어 코드를 빌드하고 테스트합니다.
-3. 테스트가 성공하면, 새로운 이미지가 생성되고 레지스트리에 push됩니다.
-4. GitHub Actions가 Manifest Repository의 값을 업데이트합니다 (예: 새 이미지 태그).
-5. ArgoCD가 Manifest Repository의 변경사항을 감지하고 Kubernetes 클러스터에 자동으로 반영합니다.
-
-## 참고
-
-이 레포지토리는 PortfoGram의 Manifest Repository입니다. Application Repository는 [여기](https://github.com/minina0407/PortfoGram-k8s.git) 에서 확인할 수 있습니다.

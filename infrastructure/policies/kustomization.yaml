@@ -1,0 +1,8 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - disallow-latest-and-untagged-image.yaml
+  - require-allowed-registries.yaml
+  - require-resource-requests-and-limits.yaml
+  - disallow-automount-sa-token.yaml

@@ -8,7 +8,7 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-wave: "4"
 spec:
-  project: default
+  project: platform-infra
   source:
     repoURL: https://github.com/minina0407/portfogram-manifest.git
     path: apps/load-testing/overlays/dev

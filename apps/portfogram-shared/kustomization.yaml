@@ -3,5 +3,9 @@ kind: Kustomization
 
 resources:
   - namespace-portfogram.yaml
-  - secrets.yaml
   - redis-externalname.yaml
+  - cluster-secret-store.yaml
+  - external-secret-app.yaml
+  - resource-quota.yaml
+  - limit-range.yaml
+  - networkpolicy-default-deny.yaml

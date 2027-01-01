@@ -1,0 +1,60 @@
+# EKS 클러스터 표준. 업그레이드 전 정책 API, CNI, CSI 및 차트 호환성을 수동 검증한다.
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: portfogram-redis-ha
+  region: ap-northeast-2
+  version: "1.36"
+  tags:
+    project: portfogram
+
+availabilityZones: ["ap-northeast-2a", "ap-northeast-2b", "ap-northeast-2c"]
+
+iam:
+  withOIDC: true
+
+cloudWatch:
+  clusterLogging:
+    enableTypes: ["api", "audit", "authenticator", "controllerManager", "scheduler"]
+
+addons:
+  - name: vpc-cni
+    configurationValues: |-
+      enableNetworkPolicy: "true"
+      env:
+        ENABLE_PREFIX_DELEGATION: "true"
+        WARM_PREFIX_TARGET: "1"
+  - name: coredns
+  - name: kube-proxy
+  - name: aws-ebs-csi-driver
+    wellKnownPolicies:
+      ebsCSIController: true
+
+managedNodeGroups:
+  - name: ng-system
+    instanceType: t3.medium
+    minSize: 2
+    maxSize: 3
+    desiredCapacity: 2
+    privateNetworking: true
+    labels:
+      role: system
+    taints:
+      - key: CriticalAddonsOnly
+        value: "true"
+        effect: NoSchedule
+
+  - name: ng-general
+    instanceType: t3.large
+    minSize: 3
+    maxSize: 3
+    desiredCapacity: 3
+    availabilityZones: ["ap-northeast-2a", "ap-northeast-2b", "ap-northeast-2c"]
+    volumeSize: 30
+    privateNetworking: true
+    labels:
+      role: general
+    tags:
+      k8s.io/cluster-autoscaler/enabled: "true"
+      k8s.io/cluster-autoscaler/portfogram-redis-ha: "owned"

@@ -7,7 +7,7 @@ metadata:
     # cert-manager(sync-wave: "0") 이후에 실행되도록 설정
     argocd.argoproj.io/sync-wave: "1"
 spec:
-  project: default
+  project: platform-infra
   source:
     repoURL: https://github.com/minina0407/portfogram-manifest.git
     targetRevision: HEAD
@@ -16,7 +16,7 @@ spec:
       include: cert-manager-issuers.yaml
   destination:
     server: https://kubernetes.default.svc
-    # ClusterIssuer는 cluster-scoped 리소스이므로 namespace 제거
+    namespace: cert-manager
   syncPolicy:
     automated:
       prune: true

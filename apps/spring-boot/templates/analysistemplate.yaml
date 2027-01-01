@@ -1,0 +1,39 @@
+{{- if and (eq .Values.strategy.type "blueGreen") .Values.rollout.blueGreen.analysis .Values.rollout.blueGreen.analysis.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: {{ include "app.name" . }}-pre-promotion
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
+spec:
+  args:
+    - name: service-name
+    - name: namespace
+  metrics:
+    - name: error-rate
+      interval: 30s
+      count: 3
+      successCondition: len(result) == 0 || result[0] < 0.01
+      failureLimit: 1
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.blueGreen.analysis.prometheusUrl | default "http://prometheus.observability.svc.cluster.local:9090" }}
+          query: |
+            sum(rate(http_server_requests_seconds_count{namespace="{{`{{args.namespace}}`}}",service="{{`{{args.service-name}}`}}",status=~"5.."}[2m]))
+            /
+            sum(rate(http_server_requests_seconds_count{namespace="{{`{{args.namespace}}`}}",service="{{`{{args.service-name}}`}}"}[2m]))
+    - name: p95-latency-seconds
+      interval: 30s
+      count: 3
+      successCondition: len(result) == 0 || result[0] < 1.0
+      failureLimit: 1
+      provider:
+        prometheus:
+          address: {{ .Values.rollout.blueGreen.analysis.prometheusUrl | default "http://prometheus.observability.svc.cluster.local:9090" }}
+          query: |
+            histogram_quantile(
+              0.95,
+              sum by (le) (rate(http_server_requests_seconds_bucket{namespace="{{`{{args.namespace}}`}}",service="{{`{{args.service-name}}`}}"}[2m]))
+            )
+{{- end }}

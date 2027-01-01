@@ -2,29 +2,69 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: portfogram-network-policy
+  name: {{ include "app.name" . }}-network-policy
   namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "app.labels" . | nindent 4 }}
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: portfogram-server
+      {{- include "app.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
     - Egress
   ingress:
+    {{- if and .Values.ingress .Values.ingress.enabled }}
     - from:
-        - podSelector:
+        - namespaceSelector:
             matchLabels:
-              app: nginx-ingress
+              kubernetes.io/metadata.name: ingress-nginx
       ports:
         - protocol: TCP
-          port: 8080
-  egress:
-    - to:
-        - podSelector:
+          port: {{ .Values.container.httpPort }}
+    {{- end }}
+    - from:
+        - namespaceSelector:
             matchLabels:
-              app: redis
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: {{ .Values.container.managementPort }}
+  egress:
+    # CoreDNS 조회 허용
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # Redis 캐시 / 토큰 저장소
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: redis
       ports:
         - protocol: TCP
           port: 6379
-{{- end }} 
+    # OpenTelemetry Collector (OTLP gRPC)
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - protocol: TCP
+          port: 4317
+    # MySQL DB 연결 (환경별 RDS/외부 DB 대역은 values.networkPolicy.dbCidr로 제한 가능)
+    - to:
+        - ipBlock:
+            cidr: {{ .Values.networkPolicy.dbCidr | default "10.0.0.0/8" }}
+      ports:
+        - protocol: TCP
+          port: 3306
+{{- end }}

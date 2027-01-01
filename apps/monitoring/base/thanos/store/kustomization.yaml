@@ -4,4 +4,3 @@ kind: Kustomization
 resources:
   - thanos-store-service.yaml
   - thanos-store-statefulset.yaml
-    - ../thanos-objectstorage.yaml

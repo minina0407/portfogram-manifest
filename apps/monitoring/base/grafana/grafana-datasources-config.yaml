@@ -14,9 +14,9 @@ data:
           maxLines: 1000
           derivedFields:
             - datasourceUid: tempo
-              matcherRegex: 'traceID=(\\w+)'
+              matcherRegex: '"trace_id"\s*:\s*"([0-9a-f]{32})"'
               name: TraceID
-              url: ${__value.raw}
+              url: $${__value.raw}
               urlDisplayLabel: View Trace in Tempo
       - name: Prometheus
         type: prometheus

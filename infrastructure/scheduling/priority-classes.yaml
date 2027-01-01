@@ -1,0 +1,29 @@
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: platform-critical
+value: 100000
+description: "클러스터 핵심 애드온"
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: workload-high
+value: 10000
+description: "온라인 서비스와 상태 저장소"
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: workload-default
+value: 1000
+globalDefault: true
+description: "우선순위를 지정하지 않은 일반 워크로드"
+---
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: workload-batch-low
+value: 100
+preemptionPolicy: Never
+description: "다른 Pod를 선점하지 않는 배치와 부하 테스트"

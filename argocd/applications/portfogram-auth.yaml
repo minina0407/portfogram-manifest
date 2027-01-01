@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: portfogram-auth
   namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
   annotations:
     argocd-image-updater.argoproj.io/image-list: portfogram-auth=minimeisme/portfogram-auth
     argocd-image-updater.argoproj.io/portfogram-auth.update-strategy: latest
@@ -15,7 +17,7 @@ spec:
   destination:
     namespace: portfogram
     server: https://kubernetes.default.svc
-  project: default
+  project: tenant-portfogram
   source:
     helm:
       valueFiles:
@@ -28,7 +30,6 @@ spec:
       prune: true
       selfHeal: true
     syncOptions:
-      - CreateNamespace=true
       - PrunePropagationPolicy=foreground
       - PruneLast=true
       - SkipDryRunOnMissingResource=true

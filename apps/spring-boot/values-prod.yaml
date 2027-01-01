@@ -1,23 +1,21 @@
-# values-prod.yaml
+# values-prod.yaml — 운영 환경 기준값 (portfogram-api Blue/Green + AnalysisTemplate)
 
-# Default values for spring-boot.
 image:
-  repository: minimeisme/portfogram-argocd-k8s
+  repository: minimeisme/portfogram-api
   tag: "a318f131b41bc06f7700dceecf5d69eb0f0de685"
-  pullPolicy: Always
+  pullPolicy: IfNotPresent
 
 fullnameOverride: ""
 nameOverride: ""
 
-# Replica 설정
 replicaCount: 3
+terminationGracePeriodSeconds: 30
 
-# Security
 podSecurityContext:
   runAsNonRoot: true
   runAsUser: 1000
-  runAsGroup: 2000
-  fsGroup: 3000
+  runAsGroup: 1000
+  fsGroup: 1000
   seccompProfile:
     type: RuntimeDefault
 
@@ -27,15 +25,39 @@ securityContext:
   capabilities:
     drop:
       - ALL
-  readOnlyRootFilesystem: false
+  readOnlyRootFilesystem: true
 
-# Network
+resources:
+  requests:
+    cpu: "250m"
+    memory: "384Mi"
+  limits:
+    cpu: "1000m"
+    memory: "768Mi"
+
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: topology.kubernetes.io/zone
+  whenUnsatisfiable: ScheduleAnyway
+
+pdb:
+  enabled: true
+  minAvailable: 2
+
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 65
+  targetMemoryUtilizationPercentage: 75
+
 container:
   httpPort: 8080
   managementPort: 8081
 
 metrics:
-  enabled: false
+  enabled: true
   path: "/actuator/prometheus"
 
 service:
@@ -44,12 +66,11 @@ service:
 
 labels:
   app.kubernetes.io/instance: "spring"
-  app.kubernetes.io/name: "portfogram-server"
+  app.kubernetes.io/name: "portfogram-api"
 
 configMap:
   enabled: true
 
-# Authentication
 serviceAccount:
   create: false
   annotations: {}
@@ -57,13 +78,6 @@ serviceAccount:
 
 podAnnotations: {}
 
-env:
-  KUBE_POD_NAME:
-    valueFrom:
-      fieldRef:
-        fieldPath: metadata.name
-
-# Probes
 probes:
   readiness:
     enabled: true
@@ -77,30 +91,26 @@ probes:
 
 secret:
   enabled: true
-  name: database-credentials
+  name: portfogram-app-secrets
 
 otel:
-  exporterOtlpEndpoint: http://tempo.tempo:4317
+  tracesSampler: parentbased_traceidratio
 
-# Argo Rollouts Blue/Green 설정
+strategy:
+  type: blueGreen
+
 rollout:
   blueGreen:
-    activeService: spring-portfogram-server
-    previewService: spring-portfogram-server-preview
     autoPromotionEnabled: false
     scaleDownDelaySeconds: 30
-
-# Deployment 전략 설정
-strategy:
-  rollingUpdate:
-    maxSurge: 1        # 동시에 추가로 올릴 수 있는 Pod 수
-    maxUnavailable: 0  # 서비스 중단 허용할 Pod 수 (0 = 무중단)
+    analysis:
+      enabled: true
+      prometheusUrl: http://thanos-query.observability.svc.cluster.local:9090
 
 ingress:
   enabled: true
   className: "nginx"
   annotations:
-    kubernetes.io/ingress.class: nginx
     cert-manager.io/acme-challenge-type: http01
     cert-manager.io/cluster-issuer: letsencrypt-prod
   tls:
@@ -112,9 +122,7 @@ ingress:
       paths:
         - path: /api
           pathType: Prefix
-          service:
-            name: spring-portfogram-server
-            port: 8080
 
 networkPolicy:
   enabled: true
+  dbCidr: 10.0.0.0/8

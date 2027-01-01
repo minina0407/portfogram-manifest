@@ -16,57 +16,58 @@ spec:
       labels:
         app: redis
     spec:
-      # [1] Pod 레벨 보안 설정 (가장 중요)
-      # fsGroup: 1001 -> K8s가 볼륨 마운트 시 자동으로 소유권을 1001번으로 변경해줍니다.
-      # runAsNonRoot: true -> 루트 실행을 원천 차단하여 정책을 준수합니다.
+      priorityClassName: workload-high
+      automountServiceAccountToken: false
       securityContext:
         runAsUser: 1001
         runAsGroup: 1001
         fsGroup: 1001
         runAsNonRoot: true
-
-      # [2] initContainer 제거함 (정책 위반 원인 삭제)
-
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
-          image: redis:latest
-          # 모든 서비스의 application.properties가 spring.data.redis.password=redis를 기대하므로
-          # requirepass를 명시적으로 켜야 함 (안 켜져 있으면 AUTH 실패)
-          command: ["redis-server", "--requirepass", "redis"]
+          image: redis:7.2-alpine
+          command: ["sh", "-c", "exec redis-server --requirepass \"$REDIS_PASSWORD\" --appendonly yes"]
           ports:
             - containerPort: 6379
               name: redis
-
-          # [3] 볼륨 마운트 (데이터 저장 경로)
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redis-credentials
+                  key: REDIS_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["sh", "-c", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+            initialDelaySeconds: 15
+            periodSeconds: 20
           volumeMounts:
             - name: redis-data
               mountPath: /data
-
-          env:
-            - name: spring_redis_host
-              valueFrom:
-                configMapKeyRef:
-                  name: redis-config
-                  key: spring_redis_host
-            - name: spring_redis_port
-              valueFrom:
-                configMapKeyRef:
-                  name: redis-config
-                  key: spring_redis_port
-            - name: spring_cache_type
-              valueFrom:
-                configMapKeyRef:
-                  name: redis-config
-                  key: spring_cache_type
-
           securityContext:
             allowPrivilegeEscalation: false
-
+            capabilities:
+              drop:
+                - ALL
   volumeClaimTemplates:
     - metadata:
         name: redis-data
       spec:
-        storageClassName: gp2
+        storageClassName: gp3
         accessModes: ["ReadWriteOnce"]
         resources:
           requests:
